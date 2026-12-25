@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
       - name: Les vraies règles de la base
         run: npx --yes firebase-tools@16 emulators:exec --config base/firebase.json --project demo-poche "python3 tests/essai_base.py"
 
