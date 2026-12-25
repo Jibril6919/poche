@@ -1,0 +1,2 @@
+export const C=['-std=c++17','-Wall','-fsanitize=null,array-bounds,integer-divide-by-zero,return,unreachable','-fno-sanitize-recover=all','-fwasm-exceptions','-mllvm','-wasm-use-legacy-eh=false','-fno-caret-diagnostics','-fno-color-diagnostics'];
+export const L=['-fwasm-exceptions','/usr/lib/wasm32-wasip1/poche_rt.o','-lunwind','-Wl,-z,stack-size=4194304,--stack-first,--strip-debug,--wrap=__main_void'];

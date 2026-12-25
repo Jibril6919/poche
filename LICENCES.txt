@@ -1,0 +1,10 @@
+Poche++ embarque des logiciels libres :
+
+- clang et lld, projet LLVM (Apache 2.0 avec exception LLVM), https://llvm.org
+  version WebAssembly du projet YoWASP (ISC, Catherine "whitequark"), https://yowasp.org
+  coupée en trois avec Binaryen (clang, secours1, secours2)
+- libc++, libc++abi, libunwind (Apache 2.0 avec exception LLVM) et wasi-libc (MIT / Apache 2.0),
+  tirés de wasi-sdk 34 : entetes et runtime
+- CodeMirror 6 (MIT), https://codemirror.net
+- supabase-js (MIT), https://supabase.com
+- Polices : JetBrains Mono, Fira Code, IBM Plex Mono, VT323, Nunito, Pixelify Sans (OFL)
