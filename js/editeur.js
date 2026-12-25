@@ -98,6 +98,11 @@ export class Editeur {
         tr.changes.iterChanges((a, b, _c, _d, ins) => { const s = ins.toString(), n = s.replace(/[“”„«»]/g, '"').replace(/[‘’‚]/g, "'").replace(/—/g, '--').replace(/…/g, '...').replace(/\u00a0/g, ' '); if (n !== s) toucher = true; ch.push({ from: a, to: b, insert: n }); });
         return toucher ? [{ changes: ch, selection: EditorSelection.cursor(ch.at(-1).from + ch.at(-1).insert.length), userEvent: 'input.type' }] : tr;
       }),
+      // En écrivant, la ligne du curseur ne colle jamais au bord ni au clavier
+      EditorView.scrollMargins.of(v => { const m = Math.min(v.defaultLineHeight * 1.6, v.scrollDOM.clientHeight / 4); return { top: m, bottom: m }; }),
+      // Les suggestions restent dans la zone du code, jamais sur les touches ni sous le clavier
+      C.tooltips({ tooltipSpace: v => { const r = v.scrollDOM.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; } }),
+      EditorView.domEventHandlers({ click: () => { this.o.touche?.(); } }),
       EditorView.updateListener.of(u => {
         if (u.docChanged) this.o.change(u.state.doc.toString());
         if (u.docChanged || u.selectionSet) this.o.curseur?.();
@@ -154,6 +159,15 @@ export class Editeur {
   aller(ligne, col = 1) {
     const d = this.vue.state.doc, l = d.line(Math.min(Math.max(1, ligne), d.lines)), p = Math.min(l.from + Math.max(0, col - 1), l.to);
     this.vue.dispatch({ selection: EditorSelection.cursor(p), effects: EditorView.scrollIntoView(p, { y: 'center' }) });
+  }
+  // Amène en douceur la ligne du curseur au milieu de la partie visible
+  centrer() {
+    const v = this.vue, s = v.scrollDOM, { main } = v.state.selection; if (!main.empty) return;
+    const c = v.coordsAtPos(main.head), cadre = s.getBoundingClientRect();
+    if (!c) { v.dispatch({ effects: EditorView.scrollIntoView(main.head, { y: 'center' }) }); return; }
+    const ecart = (c.top + c.bottom) / 2 - (cadre.top + cadre.height * .45);
+    const gauche = this.repli ? 0 : c.left > cadre.right - 40 ? c.left - cadre.right + 90 : c.left < cadre.left + 50 ? c.left - cadre.left - 90 : 0;
+    if (Math.abs(ecart) > 6 || gauche) s.scrollBy({ top: ecart, left: gauche, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
   signaler(liste) {
     const s = this.vue.state, d = s.doc;

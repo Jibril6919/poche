@@ -12,7 +12,7 @@ const pluriel = (n, s) => `${n} ${s}${n > 1 ? 's' : ''}`;
 
 /* ---------- Données ---------- */
 const L = lireLocal();
-const D = { projets: Array.isArray(L.projets) ? L.projets : [], ouvert: L.ouvert, style: { ...PAR_DEFAUT, ...(L.style || {}) }, garder: !!L.garder, moteur: L.moteur !== false };
+const D = { projets: Array.isArray(L.projets) ? L.projets : [], ouvert: L.ouvert, style: { ...PAR_DEFAUT, ...(L.style || {}) }, garder: !!L.garder, moteur: L.moteur !== false, plein: !!L.plein };
 // En attendant les projets en ligne : un projet vide, qui n'est jamais enregistré
 const ATTENTE = { id: '_', nom: 'Poche++', maj: 0, actif: 'main.cpp', fichiers: [{ nom: 'main.cpp', texte: '', t: 0 }] };
 let P = ATTENTE;
@@ -22,7 +22,7 @@ let sauve;
 const sauver = () => { clearTimeout(sauve); sauve = setTimeout(sauverVite, 250); };
 function sauverVite() {
   clearTimeout(sauve); if (P !== ATTENTE) D.ouvert = P.id;
-  const local = { style: D.style, ouvert: D.ouvert, garder: D.garder, moteur: D.moteur, compte: nuage.compte?.id || L.compte, attente: nuage.attente };
+  const local = { style: D.style, ouvert: D.ouvert, garder: D.garder, moteur: D.moteur, plein: D.plein, compte: nuage.compte?.id || L.compte, attente: nuage.attente };
   if (!nuage.compte || D.garder) local.projets = D.projets;       // sinon, les projets sont en ligne et pas ici
   if (!ecrireLocal(local)) dire('Attention, je n’arrive pas à enregistrer sur cet appareil.', 'choc');
 }
@@ -35,8 +35,10 @@ const estMake = n => /^(GNU)?makefile$/i.test(n);
 
 /* ---------- Chat ---------- */
 const chat = new Chat($('#chat')); let sieste;
+// En plein écran et en paysage, le bas de l'écran est caché : le message passe quelques secondes par-dessus
+let annonce; const annoncer = () => { if (corps.classList.contains('console')) return; corps.classList.add('annonce'); clearTimeout(annonce); annonce = setTimeout(() => corps.classList.remove('annonce'), 5000); };
 function dire(texte, humeur = 'calme', action = null) {
-  const b = $('#bulle'); b.textContent = texte; b.onclick = action; if (humeur) chat.mettre(humeur);
+  const b = $('#bulle'); b.textContent = texte; b.onclick = action; if (humeur) annoncer(); if (humeur) chat.mettre(humeur);
   clearTimeout(sieste); if (humeur !== 'dort' && humeur !== 'travaille' && humeur !== 'attend') sieste = setTimeout(() => chat.mettre('dort'), 45000);
 }
 $('#chat').onclick = () => { if (enCours) return; chat.mettre('content'); setTimeout(() => chat.mettre('calme'), 2200); };
@@ -49,6 +51,7 @@ const ed = new Editeur({
   autresTextes: () => P.fichiers.filter(f => f.nom !== P.actif && !estMake(f.nom)).map(f => f.texte),
   curseur: () => { const [a, r] = ed.profondeur(); $('#b-annuler').disabled = !a; $('#b-refaire').disabled = !r; },
   focus: () => majClavier(),
+  touche: () => { if (tactile) centrerBientot(corps.classList.contains('code') ? 260 : 700); },
 });
 const cle = n => P.id + '/' + n;
 
@@ -77,25 +80,56 @@ $('#b-refaire').onclick = () => ed.refaire();
 
 /* ---------- Clavier du téléphone ---------- */
 const tactile = matchMedia('(pointer: coarse)').matches;
-let hautMax = innerHeight;
+let hautMax = innerHeight, largeurMax = innerWidth, avantH = 0;
+const grand = matchMedia('(min-width: 900px) and (min-height: 501px)');
+// Un seul centrage à la fois, une fois que le clavier a fini de bouger. Si tu fais défiler toi-même, on te laisse faire.
+let centrage; const centrerBientot = ms => { clearTimeout(centrage); centrage = setTimeout(() => ed.centrer(), ms); };
+$('#editeur').addEventListener('touchmove', () => clearTimeout(centrage), { passive: true });
 function majClavier() {
   const a = document.activeElement, code = !!a?.closest?.('.cm-content'), champ = a?.id === 'champ', vv = window.visualViewport;
-  if (!code && !champ && !a?.matches?.('input')) hautMax = Math.max(innerHeight, 0);
+  if (innerWidth !== largeurMax || (!code && !champ && !a?.matches?.('input'))) { hautMax = innerHeight; largeurMax = innerWidth; }   // téléphone tourné, ou clavier fermé
   let h = innerHeight, ouvert = false;
   if (tactile && (code || champ)) {
     if (vv && innerHeight - vv.height > 120) { h = vv.height; ouvert = true; }                   // la page connaît la place du clavier
     else if (hautMax - innerHeight > 120) ouvert = true;                                          // Android : la page a déjà rétréci
   }
-  const large = innerWidth >= 900;
+  const large = grand.matches, paysage = !large && innerWidth > 520 && innerWidth > hautMax;
+  corps.classList.toggle('paysage', paysage); corps.classList.toggle('compact', !large && (paysage || D.plein));
   corps.classList.toggle('clavier', ouvert && !large); corps.classList.toggle('code', ouvert && code); corps.classList.toggle('champ', ouvert && champ);
-  racine.style.setProperty('--h', Math.max(190, Math.round(h)) + 'px');
+  racine.style.setProperty('--h', Math.max(120, Math.round(h)) + 'px');
   // L'iPhone fait défiler la page sous le clavier : on suit la partie visible
   racine.style.setProperty('--haut', ouvert && vv ? Math.round(vv.offsetTop) + 'px' : '0px');
   racine.style.setProperty('--clavier', tactile && vv ? Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px' : '0px');
+  racine.style.setProperty('--vue', vv ? Math.round(vv.offsetTop) + 'px' : '0px');
   ed.mesurer(); if (champ) basConsole();
+  const forme = [Math.round(h), innerWidth, ouvert && code].join(); if (forme !== avantH) { avantH = forme; if (code && tactile) centrerBientot(140); }
 }
 addEventListener('resize', majClavier); window.visualViewport?.addEventListener('resize', majClavier); window.visualViewport?.addEventListener('scroll', majClavier);
 document.addEventListener('focusin', () => setTimeout(majClavier, 0)); document.addEventListener('focusout', () => setTimeout(majClavier, 60));
+
+/* ---------- Plein écran ---------- */
+function pleinEcran(oui) {
+  D.plein = oui; const b = $('#b-plein'); b.setAttribute('aria-pressed', oui); b.setAttribute('aria-label', oui ? 'Quitter le plein écran' : 'Plein écran'); b.replaceChildren(icone(oui ? 'reduire' : 'plein'));
+  majClavier(); sauver();
+}
+corps.classList.toggle('sans-plein', !racine.requestFullscreen);   // à l'horizontale, le bouton ne servirait à rien sur iPhone
+$('#b-plein').onclick = () => {
+  const oui = !D.plein; pleinEcran(oui);
+  // Android cache aussi ses propres barres ; l'iPhone ne le permet pas, sauf avec l'appli sur l'écran d'accueil
+  try { if (oui) racine.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen(); } catch { /* pas possible ici */ }
+};
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && D.plein) pleinEcran(false); });
+$('#b-lancer').onclick = () => lancer();
+
+// Écarter deux doigts sur le code change la taille du texte, au lieu de zoomer toute la page
+let pince = null; const ecartDoigts = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+$('#editeur').addEventListener('touchstart', e => { if (e.touches.length === 2) { clearTimeout(centrage); pince = { d: ecartDoigts(e), taille: D.style.taille }; } }, { passive: true });
+$('#editeur').addEventListener('touchmove', e => {
+  if (!pince || e.touches.length !== 2) return; e.preventDefault();
+  const n = Math.max(11, Math.min(24, Math.round(pince.taille * ecartDoigts(e) / pince.d))); if (n !== D.style.taille) { regler({ taille: n }); ed.mesurer(); }
+}, { passive: false });
+for (const x of ['touchend', 'touchcancel']) $('#editeur').addEventListener(x, () => { pince = null; });
+$('#editeur').addEventListener('gesturestart', e => e.preventDefault());
 
 const SYMBOLES = [';', '{}', '()', '<', '>', '"', '=', '&', '*', '[]', '->', '::', '#', '+', '-', '!', '|', '/', '%', "'", ',', '.', ':', '_', '\\', '?', '~'];
 const BLOCS = [
@@ -145,7 +179,7 @@ function panne(message) {
 ouvrier.onmessage = ({ data: m }) => {
   if (m.type === 'installe') {
     if (pretACompiler) return;
-    const b = $('#bulle'), pc = Math.round(m.part * 100); b.onclick = null;
+    const b = $('#bulle'), pc = Math.round(m.part * 100); b.onclick = null; annoncer();
     b.replaceChildren(m.reseau ? `J’installe le compilateur, une seule fois : ${pc} %` : 'Je me réveille…', el('span', { className: 'jauge' }, el('i', { style: `width:${pc}%` })));
     if (chat.humeur !== 'travaille') chat.mettre('travaille');
   } else if (m.type === 'pret') { pretACompiler = true; if (!enCours) dire('Prêt ! Écris ton code, puis appuie sur Lancer.'); }
@@ -164,7 +198,7 @@ function lancer(cible) {
   ouvrier.postMessage({ type: 'construire', ...envoi });
 }
 $('#lancer').onclick = () => lancer();
-function boutonLancer() { const b = $('#lancer'); b.classList.toggle('stop', !!enCours); b.firstChild.textContent = enCours ? 'Arrêter' : 'Lancer'; $('#t-lancer').textContent = enCours ? '■' : '▶'; }
+function boutonLancer() { const b = $('#lancer'); b.classList.toggle('stop', !!enCours); b.firstChild.textContent = enCours ? 'Arrêter' : 'Lancer'; for (const x of ['#t-lancer', '#b-lancer']) { $(x).textContent = enCours ? '■' : '▶'; $(x).setAttribute('aria-label', enCours ? 'Arrêter' : 'Lancer'); } }
 function fin() { enCours = null; clearTimeout(alerte); boutonLancer(); $('#saisie').hidden = true; if (document.activeElement?.id === 'champ') document.activeElement.blur(); }
 function arreter(parMoi) {
   if (!enCours) return; const tournait = enCours === 'tourne'; demande++; envoi = null;
@@ -189,7 +223,7 @@ function carte(d) {
   if (d.ligne) c.onclick = () => aller(d.fichier, d.ligne, d.col);
   return c;
 }
-function aller(nom, ligne, col) { if (!fichier(nom)) return; if (P.actif !== nom) ouvrirFichier(nom); if (innerWidth < 900) fermerConsole(); setTimeout(() => ed.aller(ligne, col), 250); }
+function aller(nom, ligne, col) { if (!fichier(nom)) return; if (P.actif !== nom) ouvrirFichier(nom); if (!grand.matches && !corps.classList.contains('paysage')) fermerConsole(); setTimeout(() => ed.aller(ligne, col), 250); }
 
 function compile(m) {
   const diags = trier(m.diags), erreurs = diags.filter(d => d.genre === 'erreur'), avis = diags.filter(d => d.genre !== 'erreur');
@@ -454,3 +488,4 @@ if (navigator.serviceWorker && (location.protocol === 'https:' || location.hostn
   suivre(reg.installing); reg.addEventListener('updatefound', () => suivre(reg.installing));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
 }, () => {});
+pleinEcran(D.plein);

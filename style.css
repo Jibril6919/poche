@@ -2,7 +2,7 @@
 :root { --texte: Nunito, "Segoe UI", system-ui, sans-serif; --titre: "Pixelify Sans", Nunito, system-ui, sans-serif; --police: "JetBrains Mono", ui-monospace, Menlo, monospace; --taille: 15px; --interligne: 23px;
   --fond: #000; --fond2: #17181c; --fond3: #25262c; --trait: #383a42; --encre: #eee; --encre2: #a5a7b0; --accent: #4d9bff; --accent2: #1c5fb8; --sur-accent: #000; --ok: #58d68d; --ko: #ff6b6b; --attention: #f0b84a; }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fond) !important; color: var(--encre); font: 500 16px/1.45 var(--texte); overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fond) !important; color: var(--encre); font: 500 16px/1.45 var(--texte); overscroll-behavior: none; -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 button, input { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -12,14 +12,15 @@ h2, h3 { font-family: var(--titre); font-weight: 600; margin: 0; letter-spacing:
 
 #app { position: fixed; inset: 0 0 auto 0; transform: translateY(var(--haut, 0)); height: var(--h, 100%); display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 
-header { flex: none; display: flex; align-items: center; gap: 2px; height: 50px; padding: 0 6px 0 4px; }
+header { flex: none; display: flex; flex-wrap: wrap; align-items: center; column-gap: 2px; padding: 3px 6px 0 4px; }
+#b-lancer { display: none; }
 .projet { flex: 1; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 10px; text-align: left; }
 .projet b { font: 600 20px/1 var(--titre); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-block: 3px; }
 .rond { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; color: var(--encre2); flex: none; }
 .rond:active { background: var(--fond3); }
 .rond:disabled { opacity: .3; }
 
-#onglets { flex: none; display: flex; gap: 6px; height: 42px; padding: 0 10px; overflow-x: auto; scrollbar-width: none; align-items: flex-end; }
+#onglets { flex: 1 0 calc(100% + 10px); margin: 3px -6px 0 -4px; display: flex; gap: 6px; height: 42px; padding: 0 10px; overflow-x: auto; scrollbar-width: none; align-items: flex-end; }
 #onglets::-webkit-scrollbar, #t-liste::-webkit-scrollbar { display: none; }
 #onglets button { flex: none; height: 36px; padding: 0 12px; border-radius: 10px 10px 0 0; background: var(--fond2); color: var(--encre2); font: 500 14px/1 var(--police); display: flex; align-items: center; gap: 7px; position: relative; }
 #onglets button[aria-selected=true] { height: 40px; background: var(--fond3); color: var(--encre); font-weight: 600; box-shadow: inset 0 3px 0 var(--accent); }
@@ -78,13 +79,40 @@ button.carte:active { background: var(--fond3); }
 #champ::placeholder { color: var(--encre2); }
 #saisie .touche { height: 44px; padding: 0 14px; font-family: var(--texte); font-size: 15px; }
 
+/* Une seule barre en haut : plein écran, téléphone à l'horizontale */
+.compact header, .clavier.code header { flex-wrap: nowrap; padding: 0 6px 0 2px; }
+.compact #onglets, .clavier.code #onglets { order: 1; flex: 1 1 0; margin: 0; padding: 0 6px; } .compact header .rond, .clavier.code header .rond { order: 2; }
+.compact .projet { flex: none; width: 44px; padding: 0; justify-content: center; position: relative; } .compact .projet b { display: none; } .compact #pastille { position: absolute; top: 9px; right: 7px; }
+.compact #b-lancer { display: grid; order: 3; width: 50px; height: 34px; margin: 0 2px 3px 4px; }
+.compact footer { position: absolute; z-index: 5; inset: auto 12px calc(12px + env(safe-area-inset-bottom)); margin: auto; width: fit-content; max-width: 420px; padding: 6px 16px; border: 2px solid var(--accent); border-radius: 14px; opacity: 0; visibility: hidden; transition: opacity .2s; }
+.compact footer #chat, .compact footer #lancer { display: none; } .compact #bulle { min-width: 150px; }
+.compact.annonce:not(.console) footer { opacity: 1; visibility: visible; }
+.compact:not(.paysage) #b-annuler, .compact:not(.paysage) #b-refaire, .compact:not(.paysage) #b-style { display: none; }
+.sans-plein.paysage #b-plein { display: none; }
+.compact #ecran { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+
+/* À l'horizontale : la console à côté du code, pas dessus */
+.paysage #app { display: grid; grid-template: "h h" auto "m c" minmax(0, 1fr) "t t" auto / minmax(0, 1fr) auto; }
+.paysage header { grid-area: h; } .paysage main { grid-area: m; } .paysage #touches { grid-area: t; }
+.paysage #console { grid-area: c; height: auto; width: 0; border-top: 2px solid var(--fond3); transition: width .22s ease-out; } .paysage.console #console { height: auto; width: 44vw; border-top-width: 2px; border-left: 3px solid var(--accent); }
+.paysage #console .tete { height: 40px; } .paysage #console .rond { height: 40px; } .paysage #c-fermer svg { transform: rotate(-90deg); }
+.paysage #feuille { inset: var(--vue, 0px) 0 var(--clavier, 0px) auto; width: min(440px, 58vw); max-height: none !important; padding-top: 0; padding-right: env(safe-area-inset-right); border-radius: 18px 0 0 18px; border-top: 0; border-left: 3px solid var(--accent); transform: translateX(105%); } .paysage.feuille #feuille { transform: none; }
+.paysage .cm-tooltip-autocomplete > ul { max-height: 78px !important; }
+
 /* Clavier ouvert : on garde le code, on enlève le reste */
-.clavier header, .clavier footer { display: none; }
+.clavier footer, .clavier.champ header { display: none; }
+.clavier.code header .projet, .clavier.code #b-style, .clavier.code #b-plein, .clavier.code #b-lancer { display: none; }
+.clavier.code header #b-annuler, .clavier.code header #b-refaire { display: grid; height: 38px; }
 .clavier.code #touches { display: flex; }
 .clavier.code #onglets { height: 38px; } .clavier.code #onglets button { height: 32px; } .clavier.code #onglets button[aria-selected=true] { height: 36px; }
 .clavier.code #console { display: none; }
-.clavier.champ #console { height: auto; flex: 1; border-top-width: 0; }
-.clavier.champ main, .clavier.champ #onglets { display: none; }
+.clavier.champ #console { height: auto; width: auto; flex: 1; border-width: 0; }
+.clavier.champ main { display: none; }
+.clavier.champ.paysage #app { display: flex; }
+/* À l'horizontale il reste très peu de hauteur : les touches sur une seule rangée, et le code prend tout */
+.clavier.code.paysage header { display: none; }
+.clavier.code.paysage #touches { flex-direction: row; align-items: center; gap: 8px; padding: 4px 6px 7px; } .clavier.code.paysage #touches .touche { height: 34px; }
+.clavier.code.paysage #t-liste { flex: 1; margin: 0; padding: 0 0 4px; } .clavier.code.paysage #t-bas { flex: none; width: 356px; margin-bottom: 4px; }
 
 #voile { position: fixed; inset: 0; background: #0009; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .feuille #voile { opacity: 1; pointer-events: auto; } .feuille.legere #voile { background: transparent; }
@@ -118,10 +146,9 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--accent); marg
 .pied { margin-top: 18px; color: var(--encre2); font-size: 13.5px; }
 
 /* Grand écran : le code à gauche, la console toujours à droite */
-@media (min-width: 900px) {
-  #app { display: grid; grid-template: "h c" 50px "o c" 42px "m c" 1fr "f c" auto / minmax(0, 1fr) min(42%, 560px); }
-  header { grid-area: h; } #onglets { grid-area: o; } main { grid-area: m; } footer { grid-area: f; } #console, .console #console { grid-area: c; height: auto; border-top: 0; border-left: 2px solid var(--fond3); } #c-fermer, #touches { display: none !important; }
+@media (min-width: 900px) and (min-height: 501px) {
+  #app { display: grid; grid-template: "h c" auto "m c" 1fr "f c" auto / minmax(0, 1fr) min(42%, 560px); }
+  header { grid-area: h; } main { grid-area: m; } footer { grid-area: f; } #console, .console #console { grid-area: c; height: auto; border-top: 0; border-left: 2px solid var(--fond3); } #c-fermer, #b-plein, #touches { display: none !important; }
   #feuille { inset: 0 0 0 auto; width: 440px; padding-top: env(safe-area-inset-top); max-height: none !important; border-radius: 0; border-top: 0; border-left: 3px solid var(--accent); transform: translateX(105%); }
 }
-@media (max-height: 480px) and (max-width: 899px) { header { height: 44px; } .console #console { height: 66%; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

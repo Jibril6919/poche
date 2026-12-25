@@ -29,6 +29,8 @@
     <g id="i-bas"><path d="m6 9 6 6 6-6"/></g>
     <g id="i-points"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/></g>
     <g id="i-relancer"><path d="M19 12a7 7 0 1 1-2-5M19 3v5h-5"/></g>
+    <g id="i-plein"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></g>
+    <g id="i-reduire"><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></g>
     <g id="i-clavier"><path d="M3 5h18v10H3zM7 9h.01M11 9h.01M15 9h.01M8 12h8M9 19l3 3 3-3"/></g>
   </defs>
 </svg>
@@ -39,9 +41,10 @@
     <button id="b-annuler" class="rond" aria-label="Annuler"><svg viewBox="0 0 24 24"><use href="#i-annuler"/></svg></button>
     <button id="b-refaire" class="rond" aria-label="Refaire"><svg viewBox="0 0 24 24"><use href="#i-refaire"/></svg></button>
     <button id="b-style" class="rond" aria-label="Personnaliser"><svg viewBox="0 0 24 24"><use href="#i-style"/></svg></button>
+    <button id="b-plein" class="rond" aria-label="Plein écran" aria-pressed="false"><svg viewBox="0 0 24 24"><use href="#i-plein"/></svg></button>
+    <button id="b-lancer" class="touche plein" aria-label="Lancer">▶</button>
+    <nav id="onglets" aria-label="Fichiers"></nav>
   </header>
-
-  <nav id="onglets" aria-label="Fichiers"></nav>
 
   <main>
     <div id="decor"></div>

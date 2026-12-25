@@ -27,6 +27,7 @@ jobs:
       - run: node outils/version.mjs --verifier
       - run: pip install playwright && playwright install --with-deps chromium
       - run: python3 tests/essai.py
+      - run: python3 tests/essai_ecran.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

@@ -1,6 +1,6 @@
 // Garde l'appli elle-même dans le téléphone (environ 1,3 Mo) pour l'ouvrir sans internet.
 // Le compilateur est rangé à part, par js/ouvrier-compile.js. Les projets ne passent jamais par ici.
-const VERSION = '2d5aac4638';
+const VERSION = '0c080cc67b';
 const FICHIERS = [
  './',
  'style.css',
