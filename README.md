@@ -8,6 +8,7 @@ Sur iPhone : ouvrir le lien dans Safari, puis Partager → Sur l'écran d'accuei
 ## Ce qu'elle fait
 
 - Plusieurs fichiers `.h`, `.cpp`, `.txt`, et un vrai Makefile (variables, `$@ $< $^`, `%.o: %.cpp`, seulement ce qui a changé)
+- Import d'un TP complet en `.zip`, dossiers gardés (Mes projets → Importer un .zip)
 - `cin` pendant l'exécution, lecture et écriture de fichiers (`ifstream`, `ofstream`)
 - Erreurs expliquées en français, avec la ligne
 - Pointeur nul, case hors du tableau, double `delete`, fuite de mémoire : détectés et expliqués

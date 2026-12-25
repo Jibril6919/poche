@@ -204,3 +204,46 @@ export function zip(fichiers) {
   const taille = index.reduce((s, x) => s + x.length, 0);
   return new Blob([...sortie, ...index, bloc(0x06054b50, [[0, 2], [0, 2], [fichiers.length, 2], [fichiers.length, 2], [taille, 4], [pos, 4], [0, 2]])], { type: 'application/zip' });
 }
+
+// ---- .zip dans l'autre sens : un TP complet devient un projet, dossiers gardés ----
+const UTILE = /(^|\/)(GNU)?makefile$|\.(cpp|cc|cxx|c|h|hpp|hh|txt|md|csv|dat)$/i;
+const INUTILE = /(^|\/)(__MACOSX|\.[^/]+|CMakeFiles|CMakeLists\.txt|x64|Debug|Release)(\/|$)/i;   // ce que Mac, git et Visual Studio ajoutent
+const TROP = 800000;                                              // la base refuse un projet de plus de 900 000 caractères
+const probleme = m => Object.assign(new Error(m), { clair: true });
+
+async function degonfler(b) { return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); }
+// Les vieux fichiers Windows ne sont pas en UTF-8 : sans ça, leurs accents seraient perdus
+function enTexte(b) { let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { t = new TextDecoder('windows-1252').decode(b); } return t.replace(/\r\n/g, '\n'); }
+
+// Rend { fichiers: [[nom, texte]], ignores }
+export async function dezip(tampon) {
+  const o = new Uint8Array(tampon), v = new DataView(tampon); let fin = o.length - 22;
+  while (fin >= 0 && v.getUint32(fin, true) !== 0x06054b50) fin--;
+  if (fin < 0) throw probleme('Ce fichier n’est pas un .zip, ou il est abîmé.');
+  const nombre = v.getUint16(fin + 10, true); let pos = v.getUint32(fin + 16, true), ignores = 0, total = 0; const lus = [];
+  for (let i = 0; i < nombre; i++) {
+    if (v.getUint32(pos, true) !== 0x02014b50) throw probleme('Ce .zip est abîmé.');
+    const [options, methode] = [v.getUint16(pos + 8, true), v.getUint16(pos + 10, true)], [serre, taille] = [v.getUint32(pos + 20, true), v.getUint32(pos + 24, true)];
+    const l = v.getUint16(pos + 28, true), local = v.getUint32(pos + 42, true);
+    const nom = new TextDecoder().decode(o.subarray(pos + 46, pos + 46 + l)).replace(/\\/g, '/').replace(/^(\.?\/)+/, '');
+    pos += 46 + l + v.getUint16(pos + 30, true) + v.getUint16(pos + 32, true);
+    if (nom.endsWith('/') || INUTILE.test(nom)) continue;
+    if (!UTILE.test(nom) || nom.split('/').includes('..')) { ignores++; continue; }
+    if (options & 1) throw probleme('Ce .zip a un mot de passe. Refais-le sans mot de passe.');
+    if (methode !== 0 && methode !== 8) throw probleme('Ce .zip est compressé d’une façon que je ne lis pas. Refais un .zip normal.');
+    if ((total += taille) > TROP) throw probleme('Ce projet est trop gros. Enlève les gros fichiers de données du .zip.');
+    const debut = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true), b = o.subarray(debut, debut + serre);
+    lus.push([nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w./ -]/g, '_'), enTexte(methode ? await degonfler(b) : b)]);
+  }
+  if (!lus.some(([n]) => /\.(cpp|cc|cxx|c|h|hpp|hh)$/i.test(n))) throw probleme('Je n’ai trouvé aucun .cpp ni .h dans ce .zip.');
+  // « TP3/src/main.cpp » : si tout est dans TP3, on enlève TP3
+  while (lus.every(([n]) => n.includes('/') && n.split('/')[0] === lus[0][0].split('/')[0])) for (const f of lus) f[0] = f[0].slice(f[0].indexOf('/') + 1);
+  if (JSON.stringify(lus).length > TROP) throw probleme('Ce projet est trop gros. Enlève les gros fichiers de données du .zip.');
+  return { fichiers: lus, ignores };
+}
+export function projetImporte(nom, fichiers) {
+  const p = nouveauProjet(nom, 'vide'), t = p.maj, source = /\.(cpp|cc|cxx|c)$/i;
+  p.fichiers = fichiers.map(([n, texte]) => ({ nom: n, texte, t })); p.make = p.fichiers.some(f => /^(GNU)?makefile$/i.test(f.nom));
+  p.actif = (p.fichiers.find(f => source.test(f.nom) && /\bmain\s*\(/.test(f.texte)) || p.fichiers.find(f => source.test(f.nom)) || p.fichiers[0]).nom;
+  return p;
+}

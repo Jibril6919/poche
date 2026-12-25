@@ -149,9 +149,11 @@ export async function construire({ projet, fichiers, avecMake, cible }, dire) {
   const sources = fichiers.map(f => f.nom).filter(n => SOURCE.test(n));
   if (!sources.length) return fini({ ok: false, diags: [{ fichier: '', ligne: 0, col: 0, genre: 'erreur', message: 'POCHE:aucune-source' }] });
   const sansMain = !sources.some(n => aUnMain(textes[n]));
+  // Sans Makefile, on cherche les .h dans tous les dossiers du projet (include/, src/...)
+  const dossiers = [...new Set(fichiers.filter(f => /\.(h|hpp|hh)$/i.test(f.nom) && f.nom.includes('/')).map(f => '-I' + f.nom.replace(/\/[^/]*$/, '')))];
   const diags = [], objets = {}, journal = []; let ok = true;
   for (const nom of sources) {
-    const r = await compilerObjet(nom, textes, [], dire);
+    const r = await compilerObjet(nom, textes, dossiers, dire);
     diags.push(...r.diags); if (r.brut) journal.push(r.brut);
     if (r.ok) objets[nom.replace(SOURCE, '.o')] = r.objet; else ok = false;
   }

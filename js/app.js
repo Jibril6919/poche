@@ -1,7 +1,7 @@
 import { Editeur } from './editeur.js';
 import { Chat, ROBES } from './chat.js';
 import { FONDS, ACCENTS, POLICES, MOTIFS, PAR_DEFAUT, palette, decor } from './theme.js';
-import { lireLocal, ecrireLocal, nouveauProjet, exemples, MODELES, Nuage, zip } from './stockage.js';
+import { lireLocal, ecrireLocal, nouveauProjet, exemples, MODELES, Nuage, zip, dezip, projetImporte } from './stockage.js';
 import { expliquer, expliquerPlantage, estInterne } from './erreurs.js';
 
 const $ = s => document.querySelector(s);
@@ -276,7 +276,8 @@ function feuilleProjets() {
   const n = el('button', { type: 'button', className: 'grand' }, 'Nouveau projet'); n.onclick = feuilleNouveauProjet;
   const compte = nuage.compte ? option('Mon compte', nuage.compte.email, feuilleCompte) : option('Mettre mes projets en ligne', 'avec un compte Poche++, pour les retrouver partout sans rien garder sur le téléphone', feuilleCompte);
   const reste = nuage.enAttente();
-  montrer('Mes projets', [...lignes, n, el('div', { style: 'height:14px' }), compte, el('p', { className: 'pied' }, !nuage.compte ? 'Sans compte, tes projets restent seulement sur cet appareil.' : reste ? `Il reste ${pluriel(reste, 'modification')} à envoyer, dès qu’il y a internet.` : 'Tout est enregistré en ligne.')]);
+  const z = option('Importer un .zip', 'un TP complet, avec ses dossiers, dans un nouveau projet', () => $('#importer-zip').click());
+  montrer('Mes projets', [...lignes, n, z, el('div', { style: 'height:14px' }), compte, el('p', { className: 'pied' }, !nuage.compte ? 'Sans compte, tes projets restent seulement sur cet appareil.' : reste ? `Il reste ${pluriel(reste, 'modification')} à envoyer, dès qu’il y a internet.` : 'Tout est enregistré en ligne.')]);
 }
 function feuilleNouveauProjet() {
   let modele = 'vide'; const nom = el('input', { className: 'zone', placeholder: 'Nom du projet', maxLength: 40, id: 'z-projet' }); nom.setAttribute('aria-label', 'Nom du projet');
@@ -344,7 +345,15 @@ function makefileDuProjet() {
   const deps = n => [...fichier(n).texte.matchAll(/#\s*include\s*"([^"]+)"/g)].map(m => m[1]).filter(h => fichier(h));
   return `CXX = g++\nCXXFLAGS = -Wall -g\n\nprog: ${o.join(' ')}\n\t$(CXX) ${o.join(' ')} -o prog\n\n${cpp.map((n, i) => `${o[i]}: ${[n, ...deps(n)].join(' ')}\n\t$(CXX) $(CXXFLAGS) -c ${n} -o ${o[i]}\n`).join('\n')}\nclean:\n\trm -f *.o prog\n`;
 }
-$('#importer').onchange = async e => { let dernier; for (const f of e.target.files) { const n = f.name.replace(/[^\w.-]/g, '_'), texte = (await f.text()).replace(/\r\n/g, '\n'), x = fichier(n); if (x) { x.texte = texte; x.t = Date.now(); ed.oublier(cle(n)); } else ajouterFichier(n, texte); dernier = n; } e.target.value = ''; if (dernier) { modifie(); cacher(); ouvrirFichier(dernier); } };
+async function importerZip(f) {
+  try {
+    const { fichiers, ignores } = await dezip(await f.arrayBuffer()), p = projetImporte(f.name.replace(/\.zip$/i, '').slice(0, 40) || 'Projet importé', fichiers);
+    D.projets.push(p); modifie(p); cacher(); ouvrirProjet(p);
+    dire(`${pluriel(fichiers.length, 'fichier')} dans ${p.nom}.${ignores ? ` ${pluriel(ignores, 'autre')} laissé${ignores > 1 ? 's' : ''} de côté (images, .exe…).` : ''}`, 'content');
+  } catch (e) { cacher(); dire(e?.clair ? e.message : 'Je n’arrive pas à lire ce .zip. Il est peut-être abîmé.', 'choc'); }
+}
+$('#importer-zip').onchange = async e => { const f = e.target.files[0]; if (f) await importerZip(f); e.target.value = ''; };
+$('#importer').onchange = async e => { let dernier; for (const f of e.target.files) { if (/\.zip$/i.test(f.name)) { await importerZip(f); continue; } const n = f.name.replace(/[^\w.-]/g, '_'), texte = (await f.text()).replace(/\r\n/g, '\n'), x = fichier(n); if (x) { x.texte = texte; x.t = Date.now(); ed.oublier(cle(n)); } else ajouterFichier(n, texte); dernier = n; } e.target.value = ''; if (dernier) { modifie(); cacher(); ouvrirFichier(dernier); } };
 function feuilleFichier(f) {
   const nom = el('input', { className: 'zone', value: f.nom, id: 'z-renommer', autocapitalize: 'off', spellcheck: false }), avis = el('p', { className: 'avis' }); nom.setAttribute('aria-label', 'Nom du fichier');
   nom.onchange = () => { const [n, e] = nomValide(nom.value, f.nom); if (!n) { avis.textContent = e; return; } if (n === f.nom) return; ed.oublier(cle(f.nom)); f.nom = n; P.actif = n; avis.textContent = ''; modifie(); ouvrirFichier(n); };

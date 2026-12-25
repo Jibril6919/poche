@@ -18,7 +18,7 @@ photo = lambda g, n: PHOTOS and g.screenshot(path=f'{PHOTOS}/{n}.png')
 def ouvrir_compte(g): g.click('#b-projets'); g.wait_for_timeout(300); g.click('.option:has-text("Mon compte"), .option:has-text("Mettre mes projets en ligne")'); g.wait_for_timeout(300)
 
 with sync_playwright() as p:
-    b = p.chromium.launch(); base = Base(); erreurs = []
+    b = p.chromium.launch(executable_path=os.environ.get('CHROME')); base = Base(); erreurs = []
     def appareil(sw='block'):
         c = b.new_context(viewport={'width': 393, 'height': 760}, device_scale_factor=2, has_touch=True, is_mobile=True, service_workers=sw); base.brancher(c); g = c.new_page()
         g.on('pageerror', lambda e: erreurs.append(str(e)[:300])); g.goto(ADR); return c, g
@@ -49,6 +49,24 @@ with sync_playwright() as p:
     g.wait_for_timeout(300); g.click('#b-projets'); g.wait_for_timeout(300); g.click('.ligne .rond'); g.wait_for_timeout(300); g.click('.danger'); g.click('.danger'); g.wait_for_timeout(1800); verifier('suppression envoyée', any(d.get('supprime') for d in base.lisible().values())); g.click('#feuille .tete button')
     h.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); h.wait_for_timeout(900); verifier('supprimé aussi sur l’autre appareil', 'tunnel' not in code(h) and 'bonjour' not in code(h), code(h)[:80])
     ouvrir_compte(g); g.click('.option:has-text("Se déconnecter")'); g.wait_for_timeout(900); verifier('déconnexion', g.evaluate("!localStorage.getItem('poche++compte')"))
+    # 7b. Importer un .zip : dossiers gardés, accents Windows, fichiers inutiles laissés, .zip abîmé expliqué
+    import io, zipfile
+    def fabrique(d):
+        t = io.BytesIO()
+        with zipfile.ZipFile(t, 'w', zipfile.ZIP_DEFLATED) as z: [z.writestr(n, c) for n, c in d.items()]
+        return t.getvalue()
+    def importer(nom, octets): g.set_input_files('#importer-zip', {'name': nom, 'mimeType': 'application/zip', 'buffer': octets}); g.wait_for_timeout(700)
+    tp = {'TP3/src/main.cpp': '#include "Point.h"\n#include <iostream>\nint main() { Point p; std::cout << "x=" << p.x(); }\n', 'TP3/src/Point.cpp': '// été\n#include "Point.h"\nint Point::x() { return 42; }\n'.encode('cp1252'),
+          'TP3/include/Point.h': '#ifndef P\n#define P\nclass Point { public: int x(); };\n#endif\n', 'TP3/photo.png': b'\x89PNG', 'TP3/.git/config': 'x', '__MACOSX/TP3/._main.cpp': 'x'}
+    importer('TP3.zip', fabrique(tp)); pr = lambda: local(g)['projets'][-1]; noms = sorted(f['nom'] for f in pr()['fichiers'])
+    verifier('.zip importé avec ses dossiers', pr()['nom'] == 'TP3' and noms == ['include/Point.h', 'src/Point.cpp', 'src/main.cpp'] and pr()['actif'] == 'src/main.cpp', str(noms)); verifier('les accents Windows sont gardés', 'été' in json.dumps(pr(), ensure_ascii=False))
+    photo(g, '4-zip'); verifier('le .zip importé compile sans Makefile', 'x=42' in lancer(g), g.inner_text('#ecran')); g.click('#c-fermer')
+    importer('TP4.zip', fabrique({**tp, 'TP3/Makefile': 'prog: main.o Point.o\n\tg++ main.o Point.o -o prog\nmain.o: src/main.cpp\n\tg++ -Iinclude -c src/main.cpp -o main.o\nPoint.o: src/Point.cpp\n\tg++ -Iinclude -c src/Point.cpp -o Point.o\n'}))
+    verifier('le .zip importé compile avec son Makefile', pr()['make'] and 'x=42' in lancer(g), g.inner_text('#ecran')); g.click('#c-fermer')
+    avant = len(local(g)['projets']); importer('faux.zip', b'pas un zip'); verifier('.zip abîmé expliqué', 'pas un .zip' in g.inner_text('#bulle') and len(local(g)['projets']) == avant, g.inner_text('#bulle'))
+    importer('gros.zip', fabrique({'main.cpp': 'int main(){}', 'gros.txt': 'a' * 900000})); verifier('.zip trop gros expliqué', 'trop gros' in g.inner_text('#bulle'))
+    aller = g.evaluate("async () => { const m = await import('./js/stockage.js'); const r = await m.dezip(await m.zip([{ nom: 'a/é b.cpp'.normalize('NFD').replace(/[\\u0300-\\u036f]/g, ''), texte: 'é' }, { nom: 'c.h', texte: '' }]).arrayBuffer()); return r.fichiers; }"); verifier('un .zip récupéré se réimporte', aller == [['a/e b.cpp', 'é'], ['c.h', '']], str(aller))
+    g.click('#b-projets'); g.wait_for_timeout(400); photo(g, '5-projets'); g.click('#feuille .tete button')
     # 8. Appli ouverte sans internet, compilateur compris
     c3, k = appareil('allow'); pret(k); k.wait_for_timeout(2500); k.evaluate("navigator.serviceWorker.ready.then(()=>1)"); k.reload(); k.wait_for_timeout(1500); srv.shutdown(); srv.server_close(); c3.set_offline(True); k.reload(); k.wait_for_timeout(1500); pret(k)
     if k.is_visible('#feuille .option:has-text("Continuer")'): k.click('.option:has-text("Continuer")'); k.wait_for_timeout(300)
