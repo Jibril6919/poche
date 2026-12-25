@@ -1,7 +1,7 @@
 """Essai complet sur un écran de téléphone : python3 tests/essai.py (il faut playwright)."""
 import http.server, threading, functools, os, sys, json
 from playwright.sync_api import sync_playwright
-sys.path.insert(0, os.path.dirname(__file__)); from faux_supabase import Base
+sys.path.insert(0, os.path.dirname(__file__)); from faux_firebase import Base
 RACINE = os.path.join(os.path.dirname(__file__), '..'); PHOTOS = os.environ.get('PHOTOS')
 class S(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -15,7 +15,7 @@ def code(g): return g.evaluate("document.querySelector('.cm-content').cmTile.roo
 def met(g, c): g.evaluate("c=>{const v=document.querySelector('.cm-content').cmTile.root.view;v.dispatch({changes:{from:0,to:v.state.doc.length,insert:c}})}", c)
 local = lambda g: json.loads(g.evaluate("localStorage.getItem('poche++')") or '{}')
 photo = lambda g, n: PHOTOS and g.screenshot(path=f'{PHOTOS}/{n}.png')
-def ouvrir_compte(g): g.click('#b-projets'); g.wait_for_timeout(300); g.click('.option:has-text("ompte"), .option:has-text("Se connecter")'); g.wait_for_timeout(300)
+def ouvrir_compte(g): g.click('#b-projets'); g.wait_for_timeout(300); g.click('.option:has-text("Mon compte"), .option:has-text("Mettre mes projets en ligne")'); g.wait_for_timeout(300)
 
 with sync_playwright() as p:
     b = p.chromium.launch(); base = Base(); erreurs = []
@@ -27,12 +27,13 @@ with sync_playwright() as p:
     g.click('.option:has-text("Continuer sans compte")'); g.wait_for_timeout(300); met(g, '#include <iostream>\nint main() { std::cout << "salut"; return 0; }\n')
     verifier('compile et lance', 'salut' in lancer(g), g.inner_text('#ecran')); g.click('#c-fermer')
     # 2. Connexion : ce qui était sur le téléphone part en ligne et s'efface d'ici
-    ouvrir_compte(g); g.fill('#c-email', 'moi@exemple.fr'); g.fill('#c-mdp', 'faux'); g.click('.grand'); g.wait_for_timeout(700); verifier('mauvais mot de passe expliqué', 'incorrect' in g.inner_text('.avis'), g.inner_text('.avis'))
-    g.fill('#c-mdp', 'essai'); g.click('.grand'); g.wait_for_timeout(2500)
-    verifier('le projet est en ligne', any('salut' in json.dumps(l) for l in base.lignes.values()), str(base.lignes)[:200])
+    ouvrir_compte(g); g.fill('#c-email', 'moi@exemple.fr'); g.fill('#c-mdp', 'essai1'); g.click('.grand'); g.wait_for_timeout(2500); en_ligne = lambda: json.dumps(base.lisible())
+    verifier('création du compte, et le projet est en ligne', 'salut' in en_ligne(), en_ligne()[:200] + g.inner_text('#bulle'))
     verifier('rien ne reste sur le téléphone', 'projets' not in local(g) and not local(g).get('attente'), str(local(g))[:300])
     # 3. Autre appareil
-    c2, h = appareil(); pret(h); h.wait_for_selector('#c-email'); h.wait_for_timeout(300); h.fill('#c-email', 'moi@exemple.fr'); h.fill('#c-mdp', 'essai'); h.click('.grand'); h.wait_for_timeout(1500)
+    c2, h = appareil(); pret(h); h.wait_for_selector('#c-email'); h.wait_for_timeout(300); h.click('.option:has-text("déjà un compte")'); h.fill('#c-email', 'moi@exemple.fr'); h.fill('#c-mdp', 'fausse'); h.click('.grand'); h.wait_for_timeout(900); verifier('mauvais mot de passe expliqué', 'incorrect' in h.inner_text('.avis'), h.inner_text('.avis'))
+    h.click('.option:has-text("oublié")'); h.wait_for_timeout(500); verifier('mot de passe oublié', 'Email envoyé' in h.inner_text('.option:has-text("oublié")')); photo(h, '1b-oubli')
+    h.fill('#c-mdp', 'essai1'); h.click('.grand'); h.wait_for_timeout(1800)
     verifier('retrouvé sur un autre appareil', 'salut' in code(h), code(h)); met(h, code(h).replace('salut', 'bonjour')); h.wait_for_timeout(1800)
     g.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); g.wait_for_timeout(800); verifier('le premier appareil prend la nouveauté', 'bonjour' in code(g), code(g))
     # 4. Redémarrage
@@ -40,14 +41,14 @@ with sync_playwright() as p:
     # 5. Coupure : on écrit sans internet, rien n'est perdu
     base.coupe = True; met(g, code(g).replace('bonjour', 'tunnel')); g.wait_for_timeout(1600); verifier('gardé en attente pendant la coupure', 'tunnel' in json.dumps(local(g).get('attente', {})), str(local(g))[:200]); verifier('la pastille le signale', g.is_visible('#pastille'))
     g.reload(); g.wait_for_timeout(2500); verifier('toujours là après redémarrage sans internet', 'tunnel' in code(g), code(g))
-    base.coupe = False; g.evaluate("dispatchEvent(new Event('online'))"); g.wait_for_timeout(1500); verifier('envoyé au retour d’internet', 'tunnel' in json.dumps(base.lignes)); verifier('puis effacé du téléphone', not local(g).get('attente') and 'projets' not in local(g), str(local(g))[:200])
+    base.coupe = False; g.evaluate("dispatchEvent(new Event('online'))"); g.wait_for_timeout(1500); verifier('envoyé au retour d’internet', 'tunnel' in en_ligne()); verifier('puis effacé du téléphone', not local(g).get('attente') and 'projets' not in local(g), str(local(g))[:200])
     # 6. Garder hors connexion
     ouvrir_compte(g); photo(g, '2-compte'); g.click('.reglage:has-text("hors connexion")'); g.wait_for_timeout(300); verifier('copie gardée si on le demande', 'tunnel' in json.dumps(local(g).get('projets', '')))
     g.click('.reglage:has-text("hors connexion")'); g.wait_for_timeout(300); verifier('et retirée sinon', 'projets' not in local(g)); g.click('#feuille .tete button')
     # 7. Suppression, puis déconnexion
-    g.wait_for_timeout(300); g.click('#b-projets'); g.wait_for_timeout(300); g.click('.ligne .rond'); g.wait_for_timeout(300); g.click('.danger'); g.click('.danger'); g.wait_for_timeout(1800); verifier('suppression envoyée', any(l['donnees'].get('supprime') for l in base.lignes.values())); g.click('#feuille .tete button')
+    g.wait_for_timeout(300); g.click('#b-projets'); g.wait_for_timeout(300); g.click('.ligne .rond'); g.wait_for_timeout(300); g.click('.danger'); g.click('.danger'); g.wait_for_timeout(1800); verifier('suppression envoyée', any(d.get('supprime') for d in base.lisible().values())); g.click('#feuille .tete button')
     h.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); h.wait_for_timeout(900); verifier('supprimé aussi sur l’autre appareil', 'tunnel' not in code(h) and 'bonjour' not in code(h), code(h)[:80])
-    ouvrir_compte(g); g.click('.option:has-text("Se déconnecter")'); g.wait_for_timeout(900); verifier('déconnexion', g.evaluate("!localStorage.getItem('poche-auth')"))
+    ouvrir_compte(g); g.click('.option:has-text("Se déconnecter")'); g.wait_for_timeout(900); verifier('déconnexion', g.evaluate("!localStorage.getItem('poche++compte')"))
     # 8. Appli ouverte sans internet, compilateur compris
     c3, k = appareil('allow'); pret(k); k.wait_for_timeout(2500); k.evaluate("navigator.serviceWorker.ready.then(()=>1)"); k.reload(); k.wait_for_timeout(1500); srv.shutdown(); srv.server_close(); c3.set_offline(True); k.reload(); k.wait_for_timeout(1500); pret(k)
     if k.is_visible('#feuille .option:has-text("Continuer")'): k.click('.option:has-text("Continuer")'); k.wait_for_timeout(300)

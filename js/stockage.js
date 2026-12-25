@@ -2,11 +2,10 @@
 // - avec un compte : en ligne. Le téléphone ne garde que ce qui n'est pas encore parti,
 //   et l'efface dès que c'est envoyé (sauf si on choisit de tout garder pour le hors connexion).
 // - sans compte : sur l'appareil, faute de mieux.
-import { createClient } from '../vendor/supabase.js';
+import * as F from '../vendor/firebase.js';
+import { FIREBASE, EMULATEUR } from './config.js';
 
-// Adresse et clé publiques : la protection est dans la base, où chaque compte ne voit que ses lignes.
-const URL_BASE = 'https://scnlqkrczyyyltkpixbh.supabase.co', CLE_PUBLIQUE = 'sb_publishable_CIIJJ750c-asRqTNX_rv2A_xqssd8_t';
-const TABLE = 'poche_documents', CLE = 'poche++';
+const CLE = 'poche++', CLE_COMPTE = 'poche++compte';
 const id = () => Math.random().toString(36).slice(2, 10);
 
 const PREMIER = `#include <iostream>
@@ -124,34 +123,46 @@ export function exemples() {
 export function lireLocal() { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch { return {}; } }
 export function ecrireLocal(d) { try { localStorage.setItem(CLE, JSON.stringify(d)); return true; } catch { return false; } }
 
-// ---- le compte et la base en ligne ----
+// ---- le compte et la base en ligne (Firebase) ----
+const ERREURS = {
+  'invalid-credential': 'Email ou mot de passe incorrect.', 'wrong-password': 'Email ou mot de passe incorrect.', 'user-not-found': 'Aucun compte avec cet email.',
+  'email-already-in-use': 'Un compte existe déjà avec cet email. Choisis « Se connecter ».', 'weak-password': 'Mot de passe trop court : 6 caractères au minimum.', 'invalid-email': 'Cet email n’est pas bien écrit.',
+  'missing-password': 'Il manque le mot de passe.', 'network-request-failed': 'Pas de connexion internet.', 'too-many-requests': 'Trop d’essais. Attends quelques minutes.',
+  'admin-restricted-operation': 'Les nouveaux comptes sont fermés pour l’instant.', 'operation-not-allowed': 'Les nouveaux comptes sont fermés pour l’instant.',
+};
+const enClair = e => new Error(ERREURS[String(e?.code || '').replace('auth/', '')] || 'Ça n’a pas marché : ' + (e?.message || e));
+const presse = (p, ms = 15000) => Promise.race([p, new Promise((_, non) => setTimeout(non, ms, new Error('trop long')))]);
+
 export class Nuage {
   // change() est appelé quand la liste d'attente bouge
   constructor(attente, change) {
-    this.attente = attente || {}; this.change = change; this.compte = null; this.vus = new Map(); this.minuterie = null; this.envoi = null;
-    this.sb = createClient(URL_BASE, CLE_PUBLIQUE, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'poche-auth' } });
-    // Hors connexion aussi, on sait qui est connecté
-    try { this.poser(JSON.parse(localStorage.getItem('poche-auth'))?.user); } catch { /* personne */ }
-    this.sb.auth.onAuthStateChange(e => { if (e === 'SIGNED_OUT' && this.compte && !this.sortie) { this.compte = null; this.expire?.(); } });
+    this.attente = attente || {}; this.change = change; this.compte = null; this.vus = new Map(); this.depuis = null; this.minuterie = null; this.envoi = null;
+    // Hors connexion aussi, on sait tout de suite qui est connecté
+    try { this.compte = JSON.parse(localStorage.getItem(CLE_COMPTE)); } catch { /* personne */ }
+    const app = F.initializeApp(FIREBASE);
+    this.auth = F.initializeAuth(app, { persistence: [F.indexedDBLocalPersistence, F.browserLocalPersistence] }); this.auth.languageCode = 'fr';
+    this.db = F.getFirestore(app);
+    if (EMULATEUR) { F.connectAuthEmulator(this.auth, EMULATEUR.comptes, { disableWarnings: true }); F.connectFirestoreEmulator(this.db, ...EMULATEUR.base); }
+    this.pret = this.auth.authStateReady().then(() => F.onAuthStateChanged(this.auth, u => { if (!u && this.compte && !this.sortie) { this.poser(null); this.expire?.(); } }));
   }
-  poser(u) { this.compte = u ? { id: u.id, email: u.email } : null; }
-  async connecter(email, mdp) {
-    const { data, error } = await this.sb.auth.signInWithPassword({ email, password: mdp });
-    if (error) throw new Error(/invalid login/i.test(error.message) ? 'Email ou mot de passe incorrect.' : /confirm/i.test(error.message) ? 'Ton email n’est pas encore confirmé : ouvre le mail reçu à l’inscription.' : /fetch|network/i.test(error.message) ? 'Pas de connexion internet.' : /rate|many/i.test(error.message) ? 'Trop d’essais. Attends une minute.' : 'Connexion impossible : ' + error.message);
-    this.poser(data.user);
-  }
-  async deconnecter() { clearTimeout(this.minuterie); this.sortie = true; try { await this.sb.auth.signOut({ scope: 'local' }); } catch { /* la session locale est effacée quand même */ } this.compte = null; this.attente = {}; this.vus.clear(); this.sortie = false; }
+  poser(u) { this.compte = u ? { id: u.uid, email: u.email } : null; try { if (u) localStorage.setItem(CLE_COMPTE, JSON.stringify(this.compte)); else localStorage.removeItem(CLE_COMPTE); } catch { /* rien */ } }
+  async connecter(email, mdp) { try { await this.pret; this.poser((await presse(F.signInWithEmailAndPassword(this.auth, email, mdp))).user); } catch (e) { throw enClair(e); } }
+  async creer(email, mdp) { try { await this.pret; this.poser((await presse(F.createUserWithEmailAndPassword(this.auth, email, mdp))).user); } catch (e) { throw enClair(e); } }
+  async oubli(email) { try { await presse(F.sendPasswordResetEmail(this.auth, email)); } catch (e) { throw enClair(e); } }
+  async deconnecter() { clearTimeout(this.minuterie); this.sortie = true; try { await F.signOut(this.auth); } catch { /* on sort quand même */ } this.poser(null); this.attente = {}; this.vus.clear(); this.depuis = null; this.sortie = false; }
+  documents() { return F.collection(this.db, 'comptes', this.compte.id, 'documents'); }
 
   // Les documents nouveaux ou modifiés depuis la dernière fois
   async recevoir() {
-    const { data, error } = await this.sb.from(TABLE).select('id, maj'); if (error) throw error;
-    const voulus = data.filter(d => this.vus.get(d.id) !== Number(d.maj)).map(d => d.id), docs = [];
-    for (let i = 0; i < voulus.length; i += 50) {
-      const r = await this.sb.from(TABLE).select('id, donnees, maj').in('id', voulus.slice(i, i + 50)); if (r.error) throw r.error;
-      docs.push(...r.data);
+    await this.pret; if (!this.compte) return [];
+    const c = this.documents(), s = await presse(F.getDocs(this.depuis ? F.query(c, F.where('recu', '>', this.depuis)) : c)), docs = [];
+    for (const d of s.docs) {
+      const { maj, contenu, recu } = d.data();
+      if (recu && (!this.depuis || recu.toMillis() > this.depuis.toMillis())) this.depuis = recu;
+      if (this.vus.get(d.id) === maj) continue; this.vus.set(d.id, maj);
+      try { docs.push({ ...JSON.parse(contenu), id: d.id, maj }); } catch { /* document abîmé : on l'ignore */ }
     }
-    docs.forEach(d => this.vus.set(d.id, Number(d.maj)));
-    return docs.map(d => ({ ...d.donnees, id: d.id, maj: Number(d.maj) }));
+    return docs;
   }
 
   envoyer(cle, valeur) {
@@ -162,11 +173,14 @@ export class Nuage {
   // Un seul envoi à la fois ; ce qui change pendant l'envoi repart juste après
   partir() { return this.envoi ??= this.#partir().finally(() => { this.envoi = null; }); }
   async #partir() {
-    clearTimeout(this.minuterie);
+    clearTimeout(this.minuterie); await this.pret;
     while (this.compte && Object.keys(this.attente).length) {
-      const lot = Object.entries(this.attente);
-      let error; try { ({ error } = await this.sb.from(TABLE).upsert(lot.map(([cle, v]) => { const { id: _, maj, ...donnees } = v; return { user_id: this.compte.id, id: cle, donnees, maj: maj || Date.now() }; }), { onConflict: 'user_id,id' })); } catch (e) { error = e; }
-      if (error) { this.minuterie = setTimeout(() => this.partir(), 15000); this.change(); return false; }
+      const lot = Object.entries(this.attente).slice(0, 20);
+      try {
+        const b = F.writeBatch(this.db), c = this.documents();
+        for (const [cle, v] of lot) { const { id: _, maj, ...reste } = v; b.set(F.doc(c, cle), { maj, contenu: JSON.stringify(reste), recu: F.serverTimestamp() }); }
+        await presse(b.commit());
+      } catch { this.minuterie = setTimeout(() => this.partir(), 15000); this.change(); return false; }
       for (const [cle, v] of lot) { this.vus.set(cle, v.maj); if (this.attente[cle] === v) delete this.attente[cle]; }
       this.change();
     }

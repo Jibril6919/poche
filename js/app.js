@@ -274,7 +274,7 @@ function feuilleProjets() {
     k.setAttribute('aria-label', 'Options de ' + p.nom); b.onclick = () => { cacher(); if (p !== P) ouvrirProjet(p); }; k.onclick = () => feuilleProjet(p); l.append(b, k); return l;
   });
   const n = el('button', { type: 'button', className: 'grand' }, 'Nouveau projet'); n.onclick = feuilleNouveauProjet;
-  const compte = nuage.compte ? option('Mon compte', nuage.compte.email, feuilleCompte) : option('Se connecter', 'pour retrouver tes projets partout, sans rien garder sur le téléphone', feuilleCompte);
+  const compte = nuage.compte ? option('Mon compte', nuage.compte.email, feuilleCompte) : option('Mettre mes projets en ligne', 'avec un compte Poche++, pour les retrouver partout sans rien garder sur le téléphone', feuilleCompte);
   const reste = nuage.enAttente();
   montrer('Mes projets', [...lignes, n, el('div', { style: 'height:14px' }), compte, el('p', { className: 'pied' }, !nuage.compte ? 'Sans compte, tes projets restent seulement sur cet appareil.' : reste ? `Il reste ${pluriel(reste, 'modification')} à envoyer, dès qu’il y a internet.` : 'Tout est enregistré en ligne.')]);
 }
@@ -304,15 +304,23 @@ function feuilleCompte() {
       interrupteur('Garder le compilateur (11 Mo)', D.moteur, v => { D.moteur = v; sauverVite(); }), el('p', { className: 'aide' }, 'Éteint : 11 Mo à retélécharger à chaque ouverture. Compte au prochain démarrage.'),
       el('div', { style: 'height:14px' }), sortir]);
   }
-  const email = el('input', { className: 'zone', type: 'email', placeholder: 'Email', id: 'c-email', name: 'email', autocomplete: 'username', required: true }), mdp = el('input', { className: 'zone', type: 'password', placeholder: 'Mot de passe', id: 'c-mdp', name: 'password', autocomplete: 'current-password', required: true });
+  let nouveau = !L.compte;                          // premier passage : on crée le compte
+  const email = el('input', { className: 'zone', type: 'email', placeholder: 'Email', id: 'c-email', name: 'email', autocomplete: 'username', required: true }), mdp = el('input', { className: 'zone', type: 'password', placeholder: 'Mot de passe', id: 'c-mdp', name: 'password', required: true, minLength: 6 });
   email.setAttribute('aria-label', 'Email'); mdp.setAttribute('aria-label', 'Mot de passe'); email.setAttribute('autocapitalize', 'off');
-  const avis = el('p', { className: 'avis', role: 'alert' }), ok = el('button', { type: 'submit', className: 'grand' }, 'Se connecter'), f = el('form', {}, email, mdp, avis, ok);
+  const aide = el('p', { className: 'aide' }), avis = el('p', { className: 'avis', role: 'alert' }), ok = el('button', { type: 'submit', className: 'grand' }), f = el('form', {}, email, mdp, avis, ok);
+  const autre = option('', '', () => { nouveau = !nouveau; avis.textContent = ''; dessiner(); });
+  const oubli = option('Mot de passe oublié', 'je reçois un email pour en choisir un autre', async () => { avis.textContent = ''; if (!email.value.trim()) { avis.textContent = 'Écris d’abord ton email.'; return; } try { await nuage.oubli(email.value.trim()); oubli.lastChild.textContent = 'Email envoyé. Regarde aussi dans les indésirables.'; } catch (x) { avis.textContent = x.message; } });
+  function dessiner() {
+    feuille.querySelector('h2').textContent = nouveau ? 'Créer mon compte' : 'Se connecter'; ok.textContent = nouveau ? 'Créer mon compte' : 'Se connecter'; mdp.placeholder = nouveau ? 'Mot de passe (6 caractères ou plus)' : 'Mot de passe'; mdp.autocomplete = nouveau ? 'new-password' : 'current-password';
+    aide.textContent = nouveau ? 'Un compte juste pour Poche++. Tes projets seront en ligne, et tu les retrouveras sur tous tes appareils.' : 'Tes projets sont en ligne : connecte-toi pour les retrouver.';
+    autre.replaceChildren(nouveau ? 'J’ai déjà un compte' : 'Créer un compte'); oubli.hidden = nouveau;
+  }
   f.onsubmit = async e => {
     e.preventDefault(); ok.disabled = true; ok.textContent = 'Un instant…'; avis.textContent = '';
-    try { await nuage.connecter(email.value.trim(), mdp.value); mdp.value = ''; cacher(); await arrivee(); }
-    catch (x) { avis.textContent = x.message; } finally { ok.disabled = false; ok.textContent = 'Se connecter'; }
+    try { await (nouveau ? nuage.creer(email.value.trim(), mdp.value) : nuage.connecter(email.value.trim(), mdp.value)); mdp.value = ''; cacher(); await arrivee(); }
+    catch (x) { avis.textContent = x.message; } finally { ok.disabled = false; ok.textContent = nouveau ? 'Créer mon compte' : 'Se connecter'; }
   };
-  montrer('Se connecter', [el('p', { className: 'aide' }, 'C’est le même compte que FONTE. Tes projets seront en ligne, et tu les retrouveras sur tous tes appareils.'), f, option('Continuer sans compte', 'tes projets resteront sur cet appareil', cacher), el('p', { className: 'pied' }, 'Mot de passe oublié ? Change-le dans FONTE, il marchera aussi ici.')]);
+  montrer('Compte', [aide, f, autre, oubli, option('Continuer sans compte', 'tes projets resteront sur cet appareil', cacher)]); dessiner();
 }
 function nomValide(n, sauf) { n = n.trim().replace(/\\/g, '/').replace(/^\.?\//, ''); if (!n) return [null, 'Il faut un nom.']; if (!/^[\w./ -]+$/.test(n) || n.includes('..')) return [null, 'Utilise des lettres sans accent, des chiffres, _ ou -.']; if (P.fichiers.some(f => f.nom.toLowerCase() === n.toLowerCase() && f.nom !== sauf)) return [null, `${n} existe déjà.`]; return [n, '']; }
 function ajouterFichier(nom, texte) { P.fichiers.push({ nom, texte, t: Date.now() }); if (estMake(nom)) P.make = true; }

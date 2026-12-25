@@ -6,5 +6,5 @@ Poche++ embarque des logiciels libres :
 - libc++, libc++abi, libunwind (Apache 2.0 avec exception LLVM) et wasi-libc (MIT / Apache 2.0),
   tirés de wasi-sdk 34 : entetes et runtime
 - CodeMirror 6 (MIT), https://codemirror.net
-- supabase-js (MIT), https://supabase.com
+- firebase-js-sdk (Apache 2.0), https://github.com/firebase/firebase-js-sdk
 - Polices : JetBrains Mono, Fira Code, IBM Plex Mono, VT323, Nunito, Pixelify Sans (OFL)

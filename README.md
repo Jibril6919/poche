@@ -18,7 +18,7 @@ Pas possible ici : les threads, les fenêtres graphiques, et les bibliothèques 
 
 ## Où sont les projets
 
-En ligne, dans la base Supabase de FONTE (table `poche_documents`, même compte). Chaque compte ne voit que ses lignes.
+En ligne, dans une base Firebase à part (projet `poche-97e24`, formule gratuite), avec un compte Poche++. Chaque compte ne voit que ses propres documents : c'est `base/firestore.rules` qui l'impose.
 Le téléphone garde seulement ce qui n'est pas encore envoyé, et l'efface ensuite. On peut choisir de tout garder pour le hors connexion.
 
 ## Organisation
@@ -27,6 +27,7 @@ Le téléphone garde seulement ce qui n'est pas encore envoyé, et l'efface ensu
 index.html, style.css      l'écran
 js/app.js                  l'appli : projets, console, réglages
 js/editeur.js              l'éditeur de code (CodeMirror 6)
+js/config.js               l'adresse de la base Firebase
 js/stockage.js             les projets en ligne, le compte, les exemples, le .zip
 js/moteur.js               clang et l'éditeur de liens
 js/make.js                 le mini make
@@ -36,9 +37,10 @@ js/theme.js, js/chat.js    les couleurs et le chat
 js/ouvrier-*.js            la compilation et l'exécution, à l'écart de l'écran
 moteur/                    clang et lld (LLVM 22) compressés, en-têtes et bibliothèque C++
 sw.js                      l'appli hors connexion et les mises à jour
-base/                      la table Supabase
+base/firestore.rules       qui a le droit de lire et d'écrire dans la base
 outils/                    ce qui a servi à fabriquer moteur/ et les icônes
 tests/essai.py             l'essai complet sur un écran de téléphone
+tests/essai_base.py        les règles de la base, dans l'émulateur Firebase
 ```
 
 ## Changer quelque chose

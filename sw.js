@@ -1,12 +1,13 @@
 // Garde l'appli elle-même dans le téléphone (environ 1,3 Mo) pour l'ouvrir sans internet.
 // Le compilateur est rangé à part, par js/ouvrier-compile.js. Les projets ne passent jamais par ici.
-const VERSION = 'ebcbbc0185';
+const VERSION = '1938922d22';
 const FICHIERS = [
  './',
  'style.css',
  'manifest.webmanifest',
  'js/app.js',
  'js/chat.js',
+ 'js/config.js',
  'js/editeur.js',
  'js/erreurs.js',
  'js/make.js',
@@ -17,7 +18,7 @@ const FICHIERS = [
  'js/theme.js',
  'js/wasi.js',
  'vendor/codemirror.js',
- 'vendor/supabase.js',
+ 'vendor/firebase.js',
  'polices/fira-code-latin-400-normal.woff2',
  'polices/fira-code-latin-600-normal.woff2',
  'polices/ibm-plex-mono-latin-400-italic.woff2',

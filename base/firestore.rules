@@ -1,0 +1,16 @@
+rules_version = '2';
+// Poche++ : chacun ne lit et n'écrit que ses propres documents.
+service cloud.firestore {
+  match /databases/{base}/documents {
+    match /comptes/{compte}/documents/{id} {
+      function chezMoi() { return request.auth != null && request.auth.uid == compte; }
+      allow read, delete: if chezMoi();
+      allow create, update: if chezMoi()
+        && request.resource.data.keys().hasOnly(['maj', 'contenu', 'recu'])
+        && request.resource.data.maj is int
+        && request.resource.data.contenu is string
+        && request.resource.data.contenu.size() < 900000
+        && request.resource.data.recu == request.time;
+    }
+  }
+}

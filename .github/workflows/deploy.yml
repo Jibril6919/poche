@@ -27,6 +27,12 @@ jobs:
       - run: node outils/version.mjs --verifier
       - run: pip install playwright && playwright install --with-deps chromium
       - run: python3 tests/essai.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Les vraies règles de la base
+        run: npx --yes firebase-tools@16 emulators:exec --config base/firebase.json --project demo-poche "python3 tests/essai_base.py"
 
   deploy:
     needs: tests
