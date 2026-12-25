@@ -18,8 +18,10 @@ const base = new Promise(ok => {
 const magasin = async mode => (await base)?.transaction('f', mode).objectStore('f');
 const lire = async k => { try { const m = await magasin('readonly'); return m && await new Promise(ok => { const r = m.get(k); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch { return null; } };
 const ranger = async (k, v) => {
-  try { const m = await magasin('readwrite'); if (!m) return; m.put(v, k); const r = m.getAllKeys(); r.onsuccess = () => r.result.filter(x => !String(x).startsWith(VERSION + '/')).forEach(x => m.delete(x)); } catch { /* pas de place : tant pis */ }
+  try { const m = await magasin('readwrite'); if (!m) return; m.put(v, k); const r = m.getAllKeys(); r.onsuccess = () => r.result.filter(x => !String(x).startsWith(VERSION + '/')).forEach(x => m.delete(x));
+    await new Promise(ok => { m.transaction.oncomplete = m.transaction.onerror = m.transaction.onabort = ok; }); } catch { /* pas de place : tant pis */ }
 };
+const rangements = [];   // « Prêt ! » attend que tout soit vraiment rangé (10 s au plus), sinon fermer l'appli tout de suite ferait tout retélécharger
 if (!GARDER) magasin('readwrite').then(m => m?.clear(), () => {});
 
 const recu = {}; let prevenu = 0;
@@ -49,14 +51,14 @@ async function charge(nom) {
       for (;;) { const { done, value } = await lecteur.read(); if (done) break; morceaux.push(value); n += value.length; avancer(nom, n, true); }
       const octets = new Uint8Array(n); let p = 0; for (const m of morceaux) { octets.set(m, p); p += m.length; }
       const clair = await deplier(octets.buffer);
-      if (GARDER) ranger(cle, octets.buffer);
+      if (GARDER) rangements.push(ranger(cle, octets.buffer));
       return clair;
     } catch (e) { if (++essai >= 3) throw e; await new Promise(r => setTimeout(r, 800 * essai)); }
   }
 }
 
 let pret;
-const installer = () => pret ??= preparer(charge).then(() => postMessage({ type: 'pret' }), e => { pret = null; postMessage({ type: 'panne', message: String(e?.message || e) }); throw e; });
+const installer = () => pret ??= preparer(charge).then(() => Promise.race([Promise.all(rangements), new Promise(r => setTimeout(r, 10000))])).then(() => postMessage({ type: 'pret' }), e => { pret = null; postMessage({ type: 'panne', message: String(e?.message || e) }); throw e; });
 installer().catch(() => {});
 
 let file = Promise.resolve();

@@ -67,6 +67,8 @@ with sync_playwright() as p:
     importer('gros.zip', fabrique({'main.cpp': 'int main(){}', 'gros.txt': 'a' * 900000})); verifier('.zip trop gros expliqué', 'trop gros' in g.inner_text('#bulle'))
     aller = g.evaluate("async () => { const m = await import('./js/stockage.js'); const r = await m.dezip(await m.zip([{ nom: 'a/é b.cpp'.normalize('NFD').replace(/[\\u0300-\\u036f]/g, ''), texte: 'é' }, { nom: 'c.h', texte: '' }]).arrayBuffer()); return r.fichiers; }"); verifier('un .zip récupéré se réimporte', aller == [['a/e b.cpp', 'é'], ['c.h', '']], str(aller))
     g.click('#b-projets'); g.wait_for_timeout(400); photo(g, '5-projets'); g.click('#feuille .tete button')
+    # 7c. Dès « Prêt », le compilateur est entièrement rangé dans le téléphone
+    c4, q = appareil(); pret(q); rangees = q.evaluate("() => new Promise(ok => { const r = indexedDB.open('poche-moteur', 1); r.onsuccess = () => { const k = r.result.transaction('f').objectStore('f').getAllKeys(); k.onsuccess = () => ok(k.result); }; })"); verifier('le compilateur est rangé avant « Prêt »', len(rangees) == 6, str(rangees)); c4.close()
     # 8. Appli ouverte sans internet, compilateur compris
     c3, k = appareil('allow'); pret(k); k.wait_for_timeout(2500); k.evaluate("navigator.serviceWorker.ready.then(()=>1)"); k.reload(); k.wait_for_timeout(1500); srv.shutdown(); srv.server_close(); c3.set_offline(True); k.reload(); k.wait_for_timeout(1500); pret(k)
     if k.is_visible('#feuille .option:has-text("Continuer")'): k.click('.option:has-text("Continuer")'); k.wait_for_timeout(300)
